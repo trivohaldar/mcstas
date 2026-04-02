@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="en" class="transition-colors duration-500">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Minecraft Server Status Checker</title>
+    <!-- Load Tailwind CSS from CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        // --- FIXED TAILWIND CONFIGURATION FOR RELIABLE DARK/LIGHT MODE ---
+        // Using semantic names (e.g., background, surface) with explicit light/dark variants.
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        'accent': {
+                            light: '#4f46e5', // Indigo 600
+                            dark: '#818cf8',  // Indigo 400
+                        },
+                        'background': {
+                            light: '#f3f4f6', // Gray 100
+                            dark: '#111827', // Gray 900
+                        },
+                        'surface': {
+                            light: '#ffffff', // White (Card background)
+                            dark: '#1f2937', // Gray 800 (Card background)
+                        },
+                        'content': {
+                            light: '#1f2937', // Gray 800 (Text color)
+                            dark: '#f3f4f6', // Gray 100 (Text color)
+                        },
+                        'contrast': {
+                            light: '#6b7280', // Gray 500 (Subtle text)
+                            dark: '#9ca3af', // Gray 400 (Subtle text)
+                        },
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        /* Custom styles for better aesthetics and transition handling */
+        body {
+            font-family: 'Inter', sans-serif;
+            transition: background-color 0.5s, color 0.5s;
+        }
+        .motd-text {
+            white-space: pre-wrap;
+            word-break: break-word;
+        }
+        /* Style for the "up/down" text based on status class */
+        .server-online.status-up {
+            color: #10B981; /* Tailwind green-500 */
+        }
+        .server-online.status-down {
+            color: #EF4444; /* Tailwind red-500 */
+        }
+    </style>
+</head>
+
+<!-- Body uses the new semantic colors -->
+<body class="bg-background-light dark:bg-background-dark text-content-light dark:text-content-dark min-h-screen flex items-center justify-center p-4">
+
+    <!-- Main Container -->
+    <div class="w-full max-w-xl mx-auto">
+        <header class="text-center mb-10">
+            <!-- H1 uses the new accent color -->
+            <h1 class="text-4xl font-extrabold text-accent-light dark:text-accent-dark mb-2">MC Status Pro</h1>
+            <!-- P uses the new contrast color -->
+            <p class="text-lg text-contrast-light dark:text-contrast-dark">Check the live status of any Minecraft server.</p>
+        </header>
+
+        <!-- Theme Toggle -->
+        <div class="flex justify-end mb-4">
+            <!-- Toggle uses the new surface color -->
+            <button id="themeToggle" class="p-2 rounded-full bg-surface-light dark:bg-surface-dark shadow-md transition-all duration-300 hover:scale-105">
+                <!-- Icon will be set dynamically -->
+                <svg id="sunIcon" class="w-6 h-6 text-yellow-500 hidden" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"></path></svg>
+                <svg id="moonIcon" class="w-6 h-6 text-indigo-400 hidden" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"></path></svg>
+            </button>
+        </div>
+
+        <!-- Input Card uses the new surface color -->
+        <div class="bg-surface-light dark:bg-surface-dark p-6 md:p-8 rounded-xl shadow-2xl transition-all duration-500">
+            <div class="flex flex-col sm:flex-row space-y-4 sm:space-y-0 sm:space-x-4">
+                <input
+                    type="text"
+                    id="serverIp"
+                    placeholder="Enter Server IP or IP:Port (e.g., mc.hypixel.net)"
+                    class="flex-grow p-3 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-accent-light focus:border-accent-light dark:bg-gray-700 dark:text-content-dark transition-colors duration-300"
+                />
+                <button
+                    id="checkButton"
+                    onclick="checkStatus()"
+                    class="bg-accent-light hover:bg-indigo-700 text-white font-semibold py-3 px-6 rounded-lg shadow-lg transition-all duration-300 transform hover:scale-[1.02] active:scale-[0.98] focus:outline-none focus:ring-4 focus:ring-indigo-300 dark:focus:ring-indigo-700 disabled:opacity-50"
+                >
+                    Check Status
+                </button>
+            </div>
+            <p id="errorFeedback" class="text-sm text-red-500 mt-2 hidden">Error: Invalid IP or server is down.</p>
+        </div>
+
+        <!-- Loading Indicator & Status Result Area -->
+        <div id="statusResult" class="mt-8">
+            <!-- Loading Indicator -->
+            <div id="loadingIndicator" class="hidden flex justify-center items-center p-8">
+                <div class="animate-spin rounded-full h-12 w-12 border-b-2 border-accent-light dark:border-accent-dark"></div>
+                <p class="ml-4 text-lg text-contrast-light dark:text-contrast-dark">Pinging server...</p>
+            </div>
+
+            <!-- Result Card uses the new surface color -->
+            <div id="resultCard" class="bg-surface-light dark:bg-surface-dark p-6 rounded-xl shadow-2xl transition-all duration-500 hidden opacity-0 translate-y-4">
+                
+                <!-- USER'S REQUESTED SIMPLE STATUS DIV -->
+                <div class="server-status text-xl font-medium mb-6 p-3 rounded-lg border border-gray-300 dark:border-gray-700">
+                    <span id="serverNameDisplay" class="font-bold text-accent-light dark:text-accent-dark">The server</span> is currently <span class="server-online font-extrabold text-2xl">...</span>!
+                </div>
+                <!-- END USER'S REQUESTED SIMPLE STATUS DIV -->
+
+                <h2 class="text-2xl font-bold mb-4 border-b pb-2 border-gray-200 dark:border-gray-700 flex items-center">
+                    Detailed Stats
+                </h2>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
+                    <!-- Version -->
+                    <div class="p-3 bg-background-light dark:bg-gray-700 rounded-lg shadow-inner flex flex-col">
+                        <p class="text-sm font-medium text-contrast-light dark:text-contrast-dark">Version</p>
+                        <p id="serverVersion" class="font-bold text-xl text-accent-light dark:text-accent-dark mb-2"></p>
+                    </div>
+
+                    <!-- Player Count -->
+                    <div class="p-3 bg-background-light dark:bg-gray-700 rounded-lg shadow-inner">
+                        <p class="text-sm font-medium text-contrast-light dark:text-contrast-dark">Players</p>
+                        <p id="serverPlayers" class="font-bold text-xl text-green-500"></p>
+                    </div>
+
+                    <!-- Host/IP -->
+                    <div class="p-3 bg-background-light dark:bg-gray-700 rounded-lg shadow-inner col-span-full">
+                        <p class="text-sm font-medium text-contrast-light dark:text-contrast-dark">Address</p>
+                        <p id="serverAddress" class="font-bold text-xl break-all"></p>
+                    </div>
+                </div>
+
+                <!-- MOTD -->
+                <div class="mt-6 border-t pt-4 border-gray-200 dark:border-gray-700">
+                    <p class="text-lg font-semibold mb-2">Message of the Day (MOTD)</p>
+                    <!-- MOTD area uses new background color -->
+                    <div class="bg-background-light dark:bg-gray-700 p-4 rounded-lg border border-dashed border-gray-400 dark:border-gray-600">
+                        <pre id="serverMotd" class="motd-text text-content-light dark:text-content-dark text-base"></pre>
+                    </div>
+                </div>
+
+            </div>
+        </div>
+    </div>
+
+    <!-- JavaScript for Logic and Theme -->
+    <script>
+        // --- Firebase Globals (Required for environment, though not used for this external API call) ---
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+        const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : {};
+        const initialAuthToken = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : '';
+        // ---------------------------------------------------------------------------------------------
+        
+        const API_BASE_URL = 'https://api.mcsrvstat.us/2/';
+
+        const elements = {
+            html: document.documentElement,
+            serverIp: document.getElementById('serverIp'),
+            checkButton: document.getElementById('checkButton'),
+            errorFeedback: document.getElementById('errorFeedback'),
+            loadingIndicator: document.getElementById('loadingIndicator'),
+            resultCard: document.getElementById('resultCard'),
+            serverVersion: document.getElementById('serverVersion'),
+            serverPlayers: document.getElementById('serverPlayers'),
+            serverMotd: document.getElementById('serverMotd'),
+            serverAddress: document.getElementById('serverAddress'),
+            themeToggle: document.getElementById('themeToggle'),
+            sunIcon: document.getElementById('sunIcon'),
+            moonIcon: document.getElementById('moonIcon'),
+            serverOnlineSpan: document.querySelector('.server-online'),
+            serverNameDisplay: document.getElementById('serverNameDisplay'),
+        };
+
+        // --- Theme Management FIX ---
+
+        // Function to update the sun/moon icon visibility
+        function setIcon(isDark) {
+            elements.sunIcon.classList.toggle('hidden', isDark);
+            elements.moonIcon.classList.toggle('hidden', !isDark);
+        }
+
+        // Single source of truth for setting the theme
+        function setTheme(isDark) {
+            if (isDark) {
+                elements.html.classList.add('dark');
+                localStorage.setItem('theme', 'dark');
+            } else {
+                elements.html.classList.remove('dark');
+                localStorage.setItem('theme', 'light');
+            }
+            setIcon(isDark);
+        }
+
+        // Toggles the theme based on the current state of the <html> tag
+        function toggleTheme() {
+            // Read the current state directly from the DOM
+            const isCurrentlyDark = elements.html.classList.contains('dark');
+            setTheme(!isCurrentlyDark);
+        }
+
+        // Initializes the theme on load
+        function initializeTheme() {
+            const storedTheme = localStorage.getItem('theme');
+            let prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+            
+            let initialDark = false;
+
+            if (storedTheme === 'dark') {
+                initialDark = true;
+            } else if (storedTheme === 'light') {
+                initialDark = false;
+            } else {
+                // If no storage setting, use system preference
+                initialDark = prefersDark;
+            }
+
+            // Apply the determined theme
+            setTheme(initialDark);
+        }
+        
+        // Event listener setup
+        elements.themeToggle.addEventListener('click', toggleTheme);
+
+        // Run initialization immediately
+        initializeTheme();
+
+        // --- UI State Management (unchanged) ---
+
+        function setLoading(isLoading) {
+            elements.checkButton.disabled = isLoading;
+            elements.checkButton.textContent = isLoading ? 'Checking...' : 'Check Status';
+            elements.loadingIndicator.classList.toggle('hidden', !isLoading);
+            elements.errorFeedback.classList.add('hidden');
+            if (isLoading) {
+                // Hide result card smoothly when loading starts
+                elements.resultCard.classList.add('opacity-0', 'translate-y-4', 'hidden');
+            }
+        }
+
+        function setSimpleStatus(isOnline) {
+            const statusText = isOnline ? 'up' : 'down';
+            elements.serverOnlineSpan.textContent = statusText;
+            elements.serverOnlineSpan.classList.remove('status-up', 'status-down');
+            elements.serverOnlineSpan.classList.add(isOnline ? 'status-up' : 'status-down');
+        }
+
+        function showResult(data) {
+            // Update simple status
+            setSimpleStatus(data.online);
+            elements.serverNameDisplay.textContent = data.host || 'The server';
+
+            elements.serverAddress.textContent = data.ip + (data.port && data.port !== 25565 ? ':' + data.port : '');
+            
+            if (data.online) {
+                // Online details
+                elements.serverVersion.textContent = data.version || 'Unknown';
+                elements.serverPlayers.textContent = `${data.players.online} / ${data.players.max}`;
+                // MOTD - Use the 'clean' version for display
+                elements.serverMotd.textContent = data.motd.clean ? data.motd.clean.join('\n') : 'No MOTD provided.';
+
+                elements.resultCard.classList.remove('hidden');
+                // Trigger smooth fade-in animation
+                setTimeout(() => {
+                    elements.resultCard.classList.remove('opacity-0', 'translate-y-4');
+                }, 10);
+            } else {
+                // Offline/Error state
+                elements.resultCard.classList.add('hidden');
+                elements.errorFeedback.textContent = "Server is currently down or the address is incorrect.";
+                elements.errorFeedback.classList.remove('hidden');
+            }
+        }
+        
+        function showError(message) {
+            elements.resultCard.classList.add('hidden');
+            elements.errorFeedback.textContent = message;
+            elements.errorFeedback.classList.remove('hidden');
+            // Reset simple status display on error
+            elements.serverOnlineSpan.textContent = 'unknown';
+            elements.serverOnlineSpan.classList.remove('status-up', 'status-down');
+        }
+
+        // --- Core Logic (unchanged) ---
+        async function checkStatus() {
+            const ip = elements.serverIp.value.trim();
+            if (!ip) {
+                showError("Please enter a valid Minecraft server IP address.");
+                return;
+            }
+
+            setLoading(true);
+
+            // Simple exponential backoff retry mechanism for API call stability
+            const maxRetries = 3;
+
+            for (let i = 0; i < maxRetries; i++) {
+                try {
+                    // Using the modern API endpoint
+                    const url = `${API_BASE_URL}${encodeURIComponent(ip)}`;
+                    const response = await fetch(url);
+                    
+                    if (!response.ok) {
+                        throw new Error(`HTTP error! status: ${response.status}`);
+                    }
+
+                    const data = await response.json();
+                    
+                    if (data.status === 'error' || !data.ip) {
+                        setSimpleStatus(false);
+                        showError(data.error || "Could not retrieve server data. Check the IP.");
+                        setLoading(false);
+                        return;
+                    }
+                    
+                    showResult(data);
+                    setLoading(false);
+                    return;
+
+                } catch (error) {
+                    console.error("Fetch attempt failed:", error);
+                    if (i < maxRetries - 1) {
+                        // Wait before retrying (1s, 2s)
+                        await new Promise(resolve => setTimeout(resolve, Math.pow(2, i) * 1000));
+                    } else {
+                        // If all retries failed
+                        setSimpleStatus(false);
+                        showError("Failed to connect to the Minecraft status API after multiple attempts. Please try again later.");
+                        setLoading(false);
+                        return;
+                    }
+                }
+            }
+        }
+
+        // Allow pressing Enter to check status
+        elements.serverIp.addEventListener('keydown', (event) => {
+            if (event.key === 'Enter') {
+                checkStatus();
+            }
+        });
+
+    </script>
+</body>
+</html>
